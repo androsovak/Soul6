@@ -1,0 +1,186 @@
+import tkinter as tk
+from tkinter import messagebox, ttk
+import json
+import os
+
+# --- КОНСТАНТИ ТА СТИЛЬ ---
+FILE_NAME = "menu_data.json"
+COLOR_BG = "#FFF0F5"
+COLOR_SIDEBAR = "#FFD1DC"
+COLOR_CARD = "#FFFFFF"
+COLOR_PLUS = "#FF69B4"
+COLOR_ORDER_BG = "#FDF4F5"
+
+DEFAULT_MENU = {
+    "Напої": [["Мохіто", 120], ["Чай бергамотовий", 75]],
+    "Основне": [["Паста Карбонара", 230], ["Пюре з куркою", 210]],
+    "Салати": [["Цезар", 190], ["Грецький салат", 175]],
+    "Десерти": [["Чізкейк", 140], ["Моті", 95]]
+}
+
+# --- СЕРІАЛІЗАЦІЯ (З ПР5) ---
+def load_data():
+    if os.path.exists(FILE_NAME):
+        try:
+            with open(FILE_NAME, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except:
+            return DEFAULT_MENU
+    return DEFAULT_MENU
+
+def save_data(data):
+    with open(FILE_NAME, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=4)
+
+MENU_DATA = load_data()
+
+class SoulCafeApp(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Soul Cafe - Практична №6 (Валідація)")
+        self.geometry("1100x650")
+        self.configure(bg=COLOR_BG)
+        
+        self.current_order = []
+        self.current_cat = "Напої"
+        
+        self._setup_layout()
+        self._create_sidebar()
+        self._create_order_view()
+        self._show_category(self.current_cat)
+
+    def _setup_layout(self):
+        self.sidebar = tk.Frame(self, bg=COLOR_SIDEBAR, width=180, padx=10, pady=20)
+        self.sidebar.pack(side=tk.LEFT, fill=tk.Y)
+        self.sidebar.pack_propagate(False)
+
+        self.main_area = tk.Frame(self, bg=COLOR_BG, padx=20, pady=20)
+        self.main_area.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        self.order_area = tk.Frame(self, bg=COLOR_ORDER_BG, width=300, padx=15, pady=15, bd=1, relief=tk.RIDGE)
+        self.order_area.pack(side=tk.RIGHT, fill=tk.Y)
+        self.order_area.pack_propagate(False)
+
+    def _create_sidebar(self):
+        tk.Label(self.sidebar, text="Soul Menu", font=("Segoe UI", 16, "bold"), 
+                 bg=COLOR_SIDEBAR, fg="#D02090").pack(pady=(0, 25))
+
+        for cat in MENU_DATA.keys():
+            btn = tk.Button(self.sidebar, text=cat, font=("Segoe UI", 10), bg=COLOR_CARD, 
+                            relief=tk.FLAT, pady=8, command=lambda c=cat: self._show_category(c))
+            btn.pack(fill=tk.X, pady=5)
+
+        admin_btn = tk.Button(self.sidebar, text="⚙️ Адмін-панель", bg="#E6E6FA", 
+                              command=self.open_admin_window)
+        admin_btn.pack(side=tk.BOTTOM, fill=tk.X, pady=10)
+
+    def _create_order_view(self):
+        tk.Label(self.order_area, text="Ваше замовлення", font=("Segoe UI", 12, "bold"), 
+                 bg=COLOR_ORDER_BG).pack(pady=(0, 10))
+        
+        self.tree = ttk.Treeview(self.order_area, columns=("name", "price"), show="headings", height=15)
+        self.tree.heading("name", text="Назва"); self.tree.heading("price", text="Ціна")
+        self.tree.column("name", width=170); self.tree.column("price", width=70, anchor=tk.E)
+        self.tree.pack(fill=tk.X)
+
+        self.lbl_total = tk.Label(self.order_area, text="Разом: 0 грн", 
+                                  font=("Segoe UI", 14, "bold"), bg=COLOR_ORDER_BG, fg=COLOR_PLUS)
+        self.lbl_total.pack(pady=20)
+        tk.Button(self.order_area, text="Очистити", bg="#FFC0CB", relief=tk.FLAT, command=self._clear_order).pack(fill=tk.X)
+
+    def _show_category(self, category_name):
+        self.current_cat = category_name 
+        for widget in self.main_area.winfo_children(): widget.destroy()
+            
+        tk.Label(self.main_area, text=category_name, font=("Segoe UI", 20, "bold"), 
+                 bg=COLOR_BG).pack(anchor=tk.W, pady=(0, 20))
+
+        grid_frame = tk.Frame(self.main_area, bg=COLOR_BG)
+        grid_frame.pack(fill=tk.BOTH, expand=True)
+
+        for i, (name, price) in enumerate(MENU_DATA[category_name]):
+            card = tk.Frame(grid_frame, bg=COLOR_CARD, padx=15, pady=15)
+            card.grid(row=i//2, column=i%2, padx=10, pady=10, sticky="nsew")
+            tk.Label(card, text=name, font=("Segoe UI", 10, "bold"), bg=COLOR_CARD).pack(side=tk.LEFT)
+            btn_add = tk.Button(card, text="+", font=("Arial", 14, "bold"), bg=COLOR_PLUS, fg="white", 
+                                relief=tk.FLAT, command=lambda n=name, p=price: self._add_item(n, p))
+            btn_add.pack(side=tk.RIGHT)
+            tk.Label(card, text=f"{price} грн", bg=COLOR_CARD, fg="#888888").pack(side=tk.RIGHT, padx=10)
+
+        for j in range(2): grid_frame.grid_columnconfigure(j, weight=1)
+
+    # --- ВІКНО АДМІНА З ВАЛІДАЦІЄЮ (ПР6) ---
+    def open_admin_window(self):
+        admin_win = tk.Toplevel(self)
+        admin_win.title("Додати нову страву")
+        admin_win.geometry("350x450")
+        admin_win.configure(bg=COLOR_SIDEBAR)
+        admin_win.grab_set()
+
+        tk.Label(admin_win, text="Валідація даних", font=("Segoe UI", 12, "bold"), bg=COLOR_SIDEBAR).pack(pady=10)
+
+        tk.Label(admin_win, text="Назва (мін. 3 симв.):", bg=COLOR_SIDEBAR).pack()
+        name_entry = tk.Entry(admin_win)
+        name_entry.pack(pady=5)
+
+        tk.Label(admin_win, text="Ціна (1 - 5000 грн):", bg=COLOR_SIDEBAR).pack()
+        price_entry = tk.Entry(admin_win)
+        price_entry.pack(pady=5)
+
+        tk.Label(admin_win, text="Категорія:", bg=COLOR_SIDEBAR).pack()
+        cat_combo = ttk.Combobox(admin_win, values=list(MENU_DATA.keys()), state="readonly")
+        cat_combo.current(0)
+        cat_combo.pack(pady=5)
+
+        def validate_and_save():
+            name = name_entry.get().strip()
+            price_raw = price_entry.get().strip()
+            category = cat_combo.get()
+
+            # 1. Валідація назви
+            if len(name) < 3:
+                messagebox.showerror("Помилка", "Назва занадто коротка (мінімум 3 символи)!")
+                return
+
+            # 2. Перевірка на число (тип даних)
+            try:
+                price = int(price_raw)
+            except ValueError:
+                messagebox.showerror("Помилка", "Ціна має бути цілим числом!")
+                return
+
+            # 3. Бізнес-правила (діапазон ціни)
+            if price <= 0:
+                messagebox.showwarning("Увага", "Ціна має бути більше нуля!")
+                return
+            if price > 5000:
+                messagebox.showwarning("Увага", "Ціна не може перевищувати 5000 грн!")
+                return
+
+            # Якщо все ОК - зберігаємо
+            MENU_DATA[category].append([name, price])
+            save_data(MENU_DATA)
+            messagebox.showinfo("Успіх", f"'{name}' додано!")
+            self._show_category(self.current_cat)
+            admin_win.destroy()
+
+        tk.Button(admin_win, text="Перевірити та зберегти", bg="#d4edda", pady=10, 
+                  command=validate_and_save).pack(pady=20, fill=tk.X, padx=50)
+
+    def _add_item(self, name, price):
+        self.current_order.append(price)
+        self.tree.insert("", tk.END, values=(name, f"{price} грн"))
+        self._update_total()
+
+    def _update_total(self):
+        self.lbl_total.config(text=f"Разом: {sum(self.current_order)} грн")
+
+    def _clear_order(self):
+        self.current_order = []
+        for item in self.tree.get_children(): self.tree.delete(item)
+        self._update_total()
+
+if __name__ == "__main__":
+    app = SoulCafeApp()
+    app.mainloop()
+    
